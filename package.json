@@ -1,6 +1,6 @@
 {
   "name": "dsh-payroll-suggest",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "输入岗位、工龄和绩效，按轻量分位参考表给出调薪区间建议。调多少由老板拍板，插件不执行任何变更。 Generate salary adjustment ranges from position, tenure, performance grade and a lightweight percentile reference table.",
   "keywords": [
     "dsh",

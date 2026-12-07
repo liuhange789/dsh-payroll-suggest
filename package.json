@@ -1,0 +1,54 @@
+{
+  "name": "dsh-payroll-suggest",
+  "version": "0.1.0",
+  "description": "输入岗位、工龄和绩效，按轻量分位参考表给出调薪区间建议。调多少由老板拍板，插件不执行任何变更。 Generate salary adjustment ranges from position, tenure, performance grade and a lightweight percentile reference table.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "payroll",
+    "salary",
+    "compensation",
+    "hr",
+    "调薪",
+    "薪酬",
+    "薪资",
+    "绩效",
+    "人事"
+  ],
+  "author": "liuhange",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuhange789/dsh-payroll-suggest.git"
+  },
+  "homepage": "https://github.com/liuhange789/dsh-payroll-suggest#readme",
+  "bugs": {
+    "url": "https://github.com/liuhange789/dsh-payroll-suggest/issues"
+  }
+}

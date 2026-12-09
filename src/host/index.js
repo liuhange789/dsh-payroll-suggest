@@ -79,6 +79,10 @@ export function apply(ctx, config = {}) {
     const { records, sourceType, file } = await readImportSource(source, baseDir)
     if (records.length === 0) throw new Error('没有解析到任何员工记录。' + importHelp())
     const result = await store.upsertEmployees(records)
+    if (result.added + result.updated === 0) {
+      const reason = result.skipped[0]?.reason ?? '没有可导入的员工行'
+      throw new Error(`没有导入任何员工：${reason}。请检查姓名和当前薪资。`)
+    }
     const total = records.reduce((sum, record) => {
       const value = Number(record.salary)
       return Number.isFinite(value) && value > 0 ? sum + value : sum

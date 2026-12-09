@@ -1,7 +1,18 @@
 import { readFile, stat } from 'node:fs/promises'
-import { parseCsv, pickAlias, rowsToObjects } from './csv.js'
+import { normalizeHeader, parseCsv, pickAlias, rowsToObjects } from './csv.js'
 import { parseMoney } from './money.js'
 import { resolveUserPath } from './paths.js'
+
+/** Decode a CSV buffer: UTF-8 first, then GBK (Excel on Chinese Windows). */
+function decodeText(buffer) {
+  const utf8 = buffer.toString('utf8')
+  if (!utf8.includes('\uFFFD')) return utf8
+  try {
+    return new TextDecoder('gbk').decode(buffer)
+  } catch {
+    return utf8
+  }
+}
 
 const ALIASES = {
   name: ['姓名', '名字', '员工', '员工姓名', 'name', 'employee', 'employee_name'],
@@ -59,27 +70,56 @@ export function parseEmployeesFromText(text) {
   const rows = parseCsv(source)
   if (rows.length === 0) return []
   const objects = rowsToObjects(rows)
-  const hasHeader = objects.length > 0 && (
-    pickAlias(objects[0], ALIASES.name) ||
-    pickAlias(objects[0], ALIASES.position) ||
-    pickAlias(objects[0], ALIASES.salary)
+  const headerCells = rows[0].map((cell) => String(cell).trim())
+  const headerSet = new Set(headerCells.map(normalizeHeader))
+  const hasHeader = Object.values(ALIASES).some((group) =>
+    group.some((alias) => headerSet.has(normalizeHeader(alias))),
   )
-  if (hasHeader) return objects.map((object) => fromObject(object))
+  if (hasHeader) {
+    if (rows.length < 2) {
+      throw new Error(`CSV 只有表头（${headerCells.join('、')}），没有员工数据行。请至少填一行。`)
+    }
+    const missing = [
+      ['姓名', ALIASES.name],
+      ['当前薪资', ALIASES.salary],
+    ].filter(([, aliases]) => !pickAlias(objects[0], aliases)).map(([label]) => label)
+    if (missing.length) {
+      throw new Error(
+        `CSV 缺少必要列：${missing.join('、')}。当前表头：${headerCells.join('、')}。`
+          + '需要的列名可以是：姓名/name、当前薪资/salary。',
+      )
+    }
+    return objects.map((object) => fromObject(object))
+  }
   return rows.map((cells) => positional(cells))
 }
 
 export async function readImportSource(source, baseDir = process.cwd()) {
-  const text = String(source ?? '').trim()
+  let text = String(source ?? '').trim()
   if (!text) throw new Error('没有提供员工数据。请传 CSV 文件路径，或用「姓名|岗位|工龄|绩效|薪资|城市|行业」格式手工录入。')
+  // Strip quotes pasted by Windows "copy as path".
+  if (/^["'].*["']$/.test(text)) text = text.slice(1, -1).trim()
   const candidate = resolveUserPath(text, baseDir)
+  // Inline CSV contains commas and slashes, so only treat a single-line,
+  // comma-free value as a path.
+  const looksLikePath = /^[A-Za-z]:[\\/]/.test(text)
+    || /^~?[\\/]/.test(text)
+    || (!/[\r\n]/.test(text) && !text.includes(',') && (/[\\]/.test(text) || /\.(csv|tsv|txt)$/i.test(text)))
+  let info = null
   try {
-    const info = await stat(candidate)
+    info = await stat(candidate)
+  } catch (error) {
+    if (looksLikePath) {
+      const detail = error && error.code === 'ENOENT' ? '文件不存在' : `无法读取文件（${error?.code ?? '未知错误'}）`
+      throw new Error(`${detail}：${candidate}\n请检查路径，或直接把员工数据粘贴进来（姓名|岗位|工龄|绩效|薪资|城市|行业）。`)
+    }
+  }
+  if (info) {
+    if (info.isDirectory()) throw new Error(`这是一个文件夹，不是 CSV 文件：${candidate}`)
     if (info.isFile()) {
-      const content = await readFile(candidate, 'utf8')
+      const content = decodeText(await readFile(candidate))
       return { records: parseEmployeesFromText(content), sourceType: 'csv', file: candidate }
     }
-  } catch {
-    // 不是文件，按手工文本处理。
   }
   return { records: parseEmployeesFromText(text), sourceType: 'inline', file: null }
 }
